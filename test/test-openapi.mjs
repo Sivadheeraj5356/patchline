@@ -133,5 +133,21 @@ t('isRealOpenAPI distinguishes shapes', () => {
   ok(!isRealOpenAPI({ paths: {} }), 'simplified shape');
 });
 
+function nullableSpec(type) {
+  const schema = {type:'object', properties:{name:{type}}};
+  const content = {'application/json':{schema}};
+  const post = {operationId:'create', requestBody:{content}, responses:{200:{description:'ok',content}}};
+  return fromOpenAPI({openapi:'3.1.0',info:{title:'Test',version:'1'},paths:{'/items':{post}}});
+}
+t('separately parsed nullable fields are not a breaking change', () => {
+  eq(diffSpecs(nullableSpec(['string','null']), nullableSpec(['null','string'])), []);
+  eq(diffSpecs(nullableSpec(['string']), nullableSpec('string')), []);
+});
+t('removing a union member changes both request and response', () => {
+  const diff = diffSpecs(nullableSpec(['string','null']), nullableSpec('string'));
+  ok(diff.some(c => c.type === 'request_field_type_changed'));
+  ok(diff.some(c => c.type === 'response_field_type_changed'));
+});
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

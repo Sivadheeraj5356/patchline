@@ -1,6 +1,14 @@
 // Patchline deterministic engines: spec diff, consumer impact scan, fix + PR generation.
 // No network, no AI inference. All logic is rule-based and testable.
 
+// OpenAPI 3.1 permits unordered JSON Schema type arrays.
+function sameType(a, b) {
+  if (a === b) return true;
+  const left = new Set(Array.isArray(a) ? a : [a]);
+  const right = new Set(Array.isArray(b) ? b : [b]);
+  return left.size === right.size && [...left].every(t => right.has(t));
+}
+
 const VERSION_PREFIX = /^\/v\d+/;
 
 export function normalizePath(p) {
@@ -89,12 +97,12 @@ function renameCandidate(oldFields, newFields) {
   const usedAdded = new Set();
   const parentOf = (k) => k.includes('.') ? k.slice(0, k.lastIndexOf('.') + 1) : '';
   for (const r of removed) {
-    let cands = added.filter((a) => !usedAdded.has(a) && newFields[a].type === oldFields[r].type);
+    let cands = added.filter((a) => !usedAdded.has(a) && sameType(newFields[a].type, oldFields[r].type));
     // a renamed field normally stays in the same object - same-parent matches win
     const sameParent = cands.filter((a) => parentOf(a) === parentOf(r));
     if (sameParent.length) cands = sameParent;
     if (cands.length !== 1) continue;
-    const reverse = removed.filter((x) => x !== r && !pairs.some(([pr]) => pr === x) && oldFields[x].type === newFields[cands[0]].type && parentOf(x) === parentOf(cands[0]));
+    const reverse = removed.filter((x) => x !== r && !pairs.some(([pr]) => pr === x) && sameType(oldFields[x].type, newFields[cands[0]].type) && parentOf(x) === parentOf(cands[0]));
     if (reverse.length > 0) continue;
     pairs.push([r, cands[0]]);
     usedAdded.add(cands[0]);
@@ -203,7 +211,7 @@ export function diffSpecs(oldSpec, newSpec) {
       if (!op_.required && np_.required) {
         changes.push({ kind: 'breaking', type: 'param_required_changed', endpoint: key, detail: `Parameter "${name}" on ${newKey} is now required.`, migration: `Pass "${name}" at every call site of this endpoint.`, from: name, to: null, review: true });
       }
-      if (op_.type && np_.type && op_.type !== np_.type) {
+      if (op_.type && np_.type && !sameType(op_.type, np_.type)) {
         changes.push({ kind: 'breaking', type: 'param_type_changed', endpoint: key, detail: `Parameter "${name}" type changed ${op_.type} -> ${np_.type} on ${newKey}.`, migration: 'Manual review: update values sent for this parameter to the new type.', from: op_.type, to: np_.type, param: name, review: true });
       }
     }
@@ -233,7 +241,7 @@ export function diffSpecs(oldSpec, newSpec) {
     // response fields retained by name: type changes
     for (const [name, of_] of Object.entries(ep.responseFields)) {
       const nf_ = nep.responseFields[name];
-      if (nf_ && of_.type && nf_.type && of_.type !== nf_.type) {
+      if (nf_ && of_.type && nf_.type && !sameType(of_.type, nf_.type)) {
         changes.push({ kind: 'breaking', type: 'response_field_type_changed', endpoint: key, detail: `Response field "${name}" type changed ${of_.type} -> ${nf_.type} on ${newKey}.`, migration: 'Manual review: update code that reads this field to handle the new type.', from: of_.type, to: nf_.type, field: name });
       }
     }
@@ -254,7 +262,7 @@ export function diffSpecs(oldSpec, newSpec) {
     // request fields retained by name: type changes
     for (const [name, of_] of Object.entries(ep.requestFields)) {
       const nf_ = nep.requestFields[name];
-      if (nf_ && of_.type && nf_.type && of_.type !== nf_.type) {
+      if (nf_ && of_.type && nf_.type && !sameType(of_.type, nf_.type)) {
         changes.push({ kind: 'breaking', type: 'request_field_type_changed', endpoint: key, detail: `Request field "${name}" type changed ${of_.type} -> ${nf_.type} on ${newKey}.`, migration: 'Manual review: update code that writes this field to send the new type.', from: of_.type, to: nf_.type, field: name });
       }
     }
