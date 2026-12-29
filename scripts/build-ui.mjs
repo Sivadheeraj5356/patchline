@@ -9,5 +9,5 @@ const engines = readFileSync(join(root, 'src/engines.mjs'), 'utf8')
   .replace(/^export /gm, '');
 const template = readFileSync(join(root, 'ui/template.html'), 'utf8');
 if (!template.includes('/*__PATCHLINE_ENGINES__*/')) throw new Error('marker missing in template');
-writeFileSync(join(root, 'ui/index.html'), template.replace('/*__PATCHLINE_ENGINES__*/', engines.trimEnd()));
+writeFileSync(join(root, 'ui/index.html'), template.replace('/*__PATCHLINE_ENGINES__*/', () => engines.trimEnd()));
 console.log('ui/index.html built from ui/template.html + src/engines.mjs');

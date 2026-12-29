@@ -9,5 +9,5 @@ const src = readFileSync(join(root, 'workers/patchline-worker.mjs'), 'utf8');
 const ui = readFileSync(join(root, 'ui/index.html'), 'utf8');
 if (!src.includes("'__PATCHLINE_UI_PLACEHOLDER__'")) throw new Error('placeholder missing');
 mkdirSync(join(root, 'workers/dist'), { recursive: true });
-writeFileSync(join(root, 'workers/dist/patchline-worker.mjs'), src.replace("'__PATCHLINE_UI_PLACEHOLDER__'", JSON.stringify(ui)));
+writeFileSync(join(root, 'workers/dist/patchline-worker.mjs'), src.replace("'__PATCHLINE_UI_PLACEHOLDER__'", () => JSON.stringify(ui)));
 console.log('workers/dist/patchline-worker.mjs built (' + ui.length + ' bytes of UI inlined)');

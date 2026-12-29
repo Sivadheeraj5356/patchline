@@ -88,6 +88,27 @@
   footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12.5px; line-height: 1.7; }
   .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--accent); color: var(--accent); padding: 10px 20px; border-radius: 10px; font-size: 13.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
+  body[data-mode=worker] .urlrow { display: none; }
+  body[data-mode=worker] #addWatchRow { display: none; }
+  body[data-mode=worker] #watchHintAuto { display: none; }
+  body[data-mode=worker] #introWatch { display: none; }
+  body[data-mode=worker] #introManual { display: inline; }
+  body[data-mode=worker] #watchHintManual { display: block; }
+  .results-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .results-scroll:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  .results-scroll td { overflow-wrap: anywhere; }
+  #watchTable { min-width: 700px; }
+  @media (max-width: 660px) {
+    .wrap { padding: 0 14px 60px; }
+    .card { padding: 16px; }
+    #changeTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #changeTable, #changeTable tbody { display: block; }
+    #changeTable tr { display: grid; grid-template-columns: minmax(0,1fr); padding: 12px 0; border-bottom: 1px solid var(--line); }
+    #changeTable td { padding: 4px 0; border: none; white-space: normal; }
+    #changeTable td:nth-child(2) { font-weight: 600; }
+    .grid2 > *, .stat-row > * { min-width: 0; }
+    .stat-row { overflow-wrap: anywhere; }
+  }
 </style>
 <script>
 // Shared-key gate client: when the server has PATCHLINE_AUTH_KEY set, every
@@ -164,7 +185,7 @@
     <div class="logo">Patch<span>line</span></div>
     <div class="tag">Self-maintaining API clients</div>
   </header>
-  <p class="sub">An API provider ships a breaking change. Patchline diffs the old and new specs, flags affected call sites in the consumer codebase, and drafts the migration pull request - <b>deterministically, no AI inference</b>. It reads real OpenAPI 3.x documents (YAML or JSON, local $refs resolved) and can watch a live spec URL for changes. The sample below is a fictional billing API.</p>
+  <p class="sub">An API provider ships a breaking change. Patchline diffs the old and new specs, flags affected call sites in the consumer codebase, and drafts the migration pull request - <b>deterministically, no AI inference</b>. It reads real OpenAPI 3.x documents (YAML or JSON, local $refs resolved)<span id="introWatch"> and can watch a live spec URL for changes</span><span id="introManual" style="display:none">. This hosted deployment runs manual analyses: two spec URLs in, diff + consumer impact + migration draft out. Automated watching runs with the local server or the self-hosted Actions schedule</span>. The sample below is a fictional billing API.</p>
 
   <nav class="steps">
     <button data-step="1" class="on"><span class="n">01</span>Specs</button>
@@ -195,6 +216,19 @@
         <button class="btn ghost" id="resetSpecs">Reset to sample</button>
         <span id="specError" style="color:var(--break);font-size:13px"></span>
       </div>
+      <div id="hostedBox" style="display:none;margin-top:22px;border-top:1px solid var(--line);padding-top:18px">
+        <h2 style="font-size:15px;margin-bottom:6px">Hosted analysis (background job)</h2>
+        <p class="hint">Give two public spec URLs and optionally a consumer GitHub repo. Fetching and the repo scan run as a background job on this deployment's pipeline; the result renders in steps 02-04. The access key is asked once when the server needs it and stays in this tab only.</p>
+        <div class="grid2">
+          <div><label>Old spec URL</label><input type="text" id="jobOldUrl" placeholder="https://.../openapi.yaml"></div>
+          <div><label>New spec URL</label><input type="text" id="jobNewUrl" placeholder="https://.../openapi.yaml"></div>
+        </div>
+        <div style="margin-top:12px"><label>Consumer repo (optional, GitHub)</label><input type="text" id="jobRepoUrl" placeholder="https://github.com/owner/repo"></div>
+        <div class="row">
+          <button class="btn" id="runJob">Run hosted analysis</button>
+          <span id="jobStatus" style="font-size:13px;color:var(--dim)"></span>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -203,7 +237,7 @@
     <div class="card">
       <h2>Detected changes</h2>
       <p class="hint">Rule-based classification: removed endpoints and renamed fields are breaking; new endpoints and optional fields are additive.</p>
-      <table id="changeTable"><thead><tr><th style="width:90px">Kind</th><th style="width:190px">Type</th><th>Detail</th></tr></thead><tbody></tbody></table>
+      <div class="results-scroll" role="region" aria-label="API changes" tabindex="0"><table id="changeTable"><thead><tr><th style="width:90px">Kind</th><th style="width:190px">Type</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="row"><button class="btn" id="toImpact">Scan the consumer codebase</button></div>
   </section>
@@ -236,7 +270,8 @@
   <section id="s5">
     <div class="card">
       <h2>Watch a live API spec</h2>
-      <p class="hint">Patchline polls the spec URL on the interval you set (minimum <span id="minInt">60</span> minutes, with conditional requests so unchanged specs cost one cheap 304), saves a baseline, and records a diff event whenever the served spec actually changes.</p>
+      <p class="hint" id="watchHintAuto">Patchline polls the spec URL on the interval you set (minimum <span id="minInt">60</span> minutes, with conditional requests so unchanged specs cost one cheap 304), saves a baseline, and records a diff event whenever the served spec actually changes.</p>
+      <p class="hint" id="watchHintManual" style="display:none">On this hosted deployment there is no automated watching - each check is a manual hosted analysis (step 01). Automated polling runs with the local server or the self-hosted GitHub Actions schedule.</p>
       <div class="row" id="addWatchRow" style="margin-top:0;margin-bottom:14px">
         <input type="text" id="wName" placeholder="Name (e.g. Acme Payments)" style="max-width:240px">
         <input type="text" id="wUrl" placeholder="https://.../openapi.yaml" style="max-width:340px">
@@ -244,7 +279,7 @@
         <button class="btn" id="addWatch">Add watch</button>
       </div>
       <div id="watchError" style="color:var(--break);font-size:13px;margin-bottom:10px"></div>
-      <table id="watchTable"><thead><tr><th>Name</th><th>URL</th><th style="width:90px">Interval</th><th style="width:170px">Last check</th><th>Result</th><th style="width:150px"></th></tr></thead><tbody></tbody></table>
+      <div class="results-scroll" role="region" aria-label="Watched specifications" tabindex="0"><table id="watchTable"><thead><tr><th>Name</th><th>URL</th><th style="width:90px">Interval</th><th style="width:170px">Last check</th><th>Result</th><th style="width:150px"></th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="card">
       <h2>Change events</h2>
@@ -254,7 +289,7 @@
   </section>
 
   <footer>
-    Patchline &middot; fictional sample API and consumer app &middot; all analysis is deterministic rules over the specs you provide - no AI inference &middot; in hosted mode, specs you load by URL and watches you add are processed by this server &middot; detection tools like oasdiff already exist - the wedge here is the <i>application</i> layer: scanning consumer code and drafting the fix.<br>
+    Patchline &middot; fictional sample API and consumer app &middot; all analysis is deterministic rules over the specs you provide - no AI inference &middot; in hosted mode, specs you load by URL are processed by this server (no automated watching) &middot; detection tools like oasdiff already exist - the wedge here is the <i>application</i> layer: scanning consumer code and drafting the fix.<br>
     Built for the YC Fall 2026 RFS idea "Self-Maintaining APIs". A YC request signals partner interest, not validated demand.
   </footer>
 </div>
@@ -299,7 +334,10 @@ async function normalizeInput(text) {
     // standalone file:// mode: JSON only, no $ref resolution (hosted app handles those)
     return JSON.parse(text);
   }
+  // parse in-browser when possible - the hosted worker has no parse endpoint
+  try { return JSON.parse(text); } catch { /* not JSON: try the local server's YAML parse */ }
   const res = await fetch('/api/parse', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  if (res.status === 404 || res.status === 501) throw new Error('Pasted YAML needs the local server (npm start); this hosted deployment accepts pasted JSON, or a hosted URL analysis below.');
   const body = await res.json();
   if (!res.ok) throw new Error(body.error || 'parse failed');
   return body.spec;
@@ -310,6 +348,7 @@ $('runDiff').addEventListener('click', async () => {
   try {
     state.oldSpec = await normalizeInput($('oldSpec').value);
     state.newSpec = await normalizeInput($('newSpec').value);
+    state.jobResult = null;
   } catch (e) { $('specError').textContent = e.message; return; }
   state.changes = diffSpecs(state.oldSpec, state.newSpec);
   renderDiff();
@@ -358,10 +397,31 @@ function renderDiff() {
 }
 
 $('toImpact').addEventListener('click', () => {
+  if (state.jobResult) { renderJobImpact(); go(3); return; }
   state.fixes = buildFixes(state.files, state.changes, { applyInferred: $('applyInferred').checked });
   renderImpact();
   go(3);
 });
+function renderJobImpact() {
+  const box = $('impactList'); box.innerHTML = '';
+  const im = state.jobResult.impact;
+  if (!im) { box.innerHTML = '<p style="color:var(--dim)">This job ran without a consumer repo - diff only. Add a consumer repo URL in step 01 for impact analysis.</p>'; return; }
+  const head = document.createElement('p');
+  head.style.cssText = 'color:var(--dim);font-size:13.5px;margin-bottom:14px';
+  head.textContent = 'Scanned ' + im.scannedFiles + ' file(s) in ' + im.repoUrl + ': ' + im.affectedLines + ' affected line(s), ' + im.proposedEdits + ' mechanical edit(s), ' + im.inferredSuggestions + ' inferred suggestion(s), ' + im.manualSpots + ' manual-review spot(s). Per-file edits are in the PR draft (step 04).';
+  box.appendChild(head);
+  if (im.usages && im.usages.length) {
+    const t = document.createElement('table');
+    t.innerHTML = '<thead><tr><th style="width:70%">File</th><th>Line</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    for (const u of im.usages) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td><span class="inline-code">' + esc(u.file) + '</span></td><td>' + u.line + '</td>';
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb); box.appendChild(t);
+  }
+}
 
 $('applyInferred').addEventListener('change', () => {
   if (!state.changes) return;
@@ -408,6 +468,10 @@ function renderImpact() {
 }
 
 $('toPR').addEventListener('click', () => {
+  if (state.jobResult) {
+    $('prOut').textContent = (state.jobResult.impact && state.jobResult.impact.pr) || 'No PR draft: this job ran without a consumer repo (diff only).';
+    go(4); return;
+  }
   const pr = buildPR({
     oldVersion: state.oldSpec.info.version, newVersion: state.newSpec.info.version,
     apiTitle: state.oldSpec.info.title, changes: state.changes, fixes: state.fixes,
@@ -425,6 +489,12 @@ if (SERVER) {
   $('watchTab').style.display = '';
   if (window.__PATCHLINE_STATIC__) { const r = $('addWatchRow'); if (r) r.style.display = 'none'; }
   $('modeNote').textContent = 'Hosted mode: you can paste YAML, load specs from URLs, and set up live watches (step 05).';
+  fetch('/api/health').then((r) => r.json()).then((h) => {
+    if (!h || !h.hosted) return;
+    document.body.dataset.mode = 'worker';
+    $('hostedBox').style.display = '';
+    $('modeNote').textContent = 'Hosted mode: paste JSON specs and diff in-browser, or run a hosted URL analysis below (specs fetched and consumer repo scanned as a background job). YAML paste needs the local server.';
+  }).catch(() => {});
 } else {
   $('modeNote').textContent = 'Standalone mode: paste JSON specs. The hosted app adds YAML, URL loading and live watches.';
 }
@@ -443,7 +513,7 @@ async function refreshWatches() {
     tr.innerHTML = `<td><b>${esc(w.name)}</b></td><td><span class="inline-code">${esc(w.url)}</span></td>` +
       `<td>${w.intervalMinutes}m</td><td>${w.lastCheckAt ? new Date(w.lastCheckAt).toLocaleString() : 'never'}</td>` +
       `<td>${esc(w.lastResult || '-')}</td>` +
-      (window.__PATCHLINE_STATIC__ ? `<td><span style="color:#9da7b3">read-only snapshot</span></td>` :
+      ((window.__PATCHLINE_STATIC__ || document.body.dataset.mode === 'worker') ? `<td><span style="color:#9da7b3">read-only (no scheduler)</span></td>` :
       `<td><button class="btn ghost" data-check="${w.id}">Check now</button> <button class="btn ghost" data-del="${w.id}">Delete</button></td>`);
     tb.appendChild(tr);
   }
@@ -471,6 +541,55 @@ async function refreshWatches() {
       `<span class="counts">${ev.summary.breaking} breaking &middot; ${ev.summary.additive} additive &middot; ${ev.summary.warnings} warnings &middot; ${ev.summary.review} need review</span></div>${impactLine}`;
     el.appendChild(d);
   }
+}
+
+// ---- hosted background-job analysis (worker mode) ----
+let jobPoll = null;
+const runJobBtn = $('runJob');
+if (runJobBtn) runJobBtn.addEventListener('click', async () => {
+  const oldUrl = $('jobOldUrl').value.trim();
+  const newUrl = $('jobNewUrl').value.trim();
+  const repoUrl = $('jobRepoUrl').value.trim();
+  const st = $('jobStatus');
+  st.style.color = 'var(--dim)';
+  if (!oldUrl || !newUrl) { st.textContent = 'Both spec URLs are required.'; st.style.color = 'var(--break)'; return; }
+  st.textContent = 'Dispatching job...';
+  try {
+    const res = await fetch('/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(repoUrl ? { oldUrl, newUrl, repoUrl } : { oldUrl, newUrl }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || ('dispatch failed (' + res.status + ')'));
+    if (body.deduped) st.textContent = 'Identical inputs were already analyzed' + (body.originalRunAt ? ' at ' + new Date(body.originalRunAt).toLocaleString() : '') + ' - showing that result. Resubmit after the 1h dedupe window for a fresh run (mutable branch URLs are re-fetched then).';
+    pollJob(body.job_id);
+  } catch (e) { st.textContent = e.message; st.style.color = 'var(--break)'; }
+});
+async function pollJob(id) {
+  const st = $('jobStatus');
+  clearInterval(jobPoll);
+  const started = Date.now();
+  jobPoll = setInterval(async () => {
+    if (Date.now() - started > 10 * 60 * 1000) { clearInterval(jobPoll); st.textContent = 'Timed out waiting for job ' + id.slice(0, 8) + '.'; st.style.color = 'var(--break)'; return; }
+    try {
+      const res = await fetch('/api/jobs/' + id);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'status check failed');
+      if (body.status === 'done') {
+        clearInterval(jobPoll);
+        st.textContent = 'Job ' + id.slice(0, 8) + ' done.';
+        state.jobResult = body.result || {};
+        state.oldSpec = null; state.newSpec = null;
+        state.changes = state.jobResult.changes || [];
+        renderDiff();
+        go(2);
+        toast('Hosted analysis complete');
+      } else if (body.status === 'error') {
+        clearInterval(jobPoll);
+        st.textContent = 'Job failed: ' + (body.error || 'unknown error');
+        st.style.color = 'var(--break)';
+      } else {
+        st.textContent = 'Job ' + id.slice(0, 8) + ' ' + (body.status || 'pending') + '... (' + Math.round((Date.now() - started) / 1000) + 's)';
+      }
+    } catch (e) { clearInterval(jobPoll); st.textContent = e.message; st.style.color = 'var(--break)'; }
+  }, 4000);
 }
 
 $('addWatch').addEventListener('click', async () => {

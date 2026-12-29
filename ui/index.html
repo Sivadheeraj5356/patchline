@@ -94,6 +94,21 @@
   body[data-mode=worker] #introWatch { display: none; }
   body[data-mode=worker] #introManual { display: inline; }
   body[data-mode=worker] #watchHintManual { display: block; }
+  .results-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .results-scroll:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  .results-scroll td { overflow-wrap: anywhere; }
+  #watchTable { min-width: 700px; }
+  @media (max-width: 660px) {
+    .wrap { padding: 0 14px 60px; }
+    .card { padding: 16px; }
+    #changeTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #changeTable, #changeTable tbody { display: block; }
+    #changeTable tr { display: grid; grid-template-columns: minmax(0,1fr); padding: 12px 0; border-bottom: 1px solid var(--line); }
+    #changeTable td { padding: 4px 0; border: none; white-space: normal; }
+    #changeTable td:nth-child(2) { font-weight: 600; }
+    .grid2 > *, .stat-row > * { min-width: 0; }
+    .stat-row { overflow-wrap: anywhere; }
+  }
 </style>
 <script>
 // Shared-key gate client: when the server has PATCHLINE_AUTH_KEY set, every
@@ -222,7 +237,7 @@
     <div class="card">
       <h2>Detected changes</h2>
       <p class="hint">Rule-based classification: removed endpoints and renamed fields are breaking; new endpoints and optional fields are additive.</p>
-      <table id="changeTable"><thead><tr><th style="width:90px">Kind</th><th style="width:190px">Type</th><th>Detail</th></tr></thead><tbody></tbody></table>
+      <div class="results-scroll" role="region" aria-label="API changes" tabindex="0"><table id="changeTable"><thead><tr><th style="width:90px">Kind</th><th style="width:190px">Type</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="row"><button class="btn" id="toImpact">Scan the consumer codebase</button></div>
   </section>
@@ -264,7 +279,7 @@
         <button class="btn" id="addWatch">Add watch</button>
       </div>
       <div id="watchError" style="color:var(--break);font-size:13px;margin-bottom:10px"></div>
-      <table id="watchTable"><thead><tr><th>Name</th><th>URL</th><th style="width:90px">Interval</th><th style="width:170px">Last check</th><th>Result</th><th style="width:150px"></th></tr></thead><tbody></tbody></table>
+      <div class="results-scroll" role="region" aria-label="Watched specifications" tabindex="0"><table id="watchTable"><thead><tr><th>Name</th><th>URL</th><th style="width:90px">Interval</th><th style="width:170px">Last check</th><th>Result</th><th style="width:150px"></th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="card">
       <h2>Change events</h2>
@@ -494,10 +509,10 @@ function diffSpecs(oldSpec, newSpec) {
       const np_ = newP[name];
       if (!np_) continue;
       if (!op_.required && np_.required) {
-        changes.push({ kind: 'breaking', type: 'param_required_changed', endpoint: key, detail: `Parameter "${name}" on ${newKey} is now required.`, migration: `Pass "${name}" at every call site of this endpoint.`, from: name, to: null });
+        changes.push({ kind: 'breaking', type: 'param_required_changed', endpoint: key, detail: `Parameter "${name}" on ${newKey} is now required.`, migration: `Pass "${name}" at every call site of this endpoint.`, from: name, to: null, review: true });
       }
       if (op_.type && np_.type && !sameType(op_.type, np_.type)) {
-        changes.push({ kind: 'breaking', type: 'param_type_changed', endpoint: key, detail: `Parameter "${name}" type changed ${op_.type} -> ${np_.type} on ${newKey}.`, migration: 'Manual review: update values sent for this parameter to the new type.', from: op_.type, to: np_.type, param: name });
+        changes.push({ kind: 'breaking', type: 'param_type_changed', endpoint: key, detail: `Parameter "${name}" type changed ${op_.type} -> ${np_.type} on ${newKey}.`, migration: 'Manual review: update values sent for this parameter to the new type.', from: op_.type, to: np_.type, param: name, review: true });
       }
     }
     // enum values on params retained by name
@@ -610,8 +625,8 @@ function scanConsumer(files, changes) {
           const p = (c.endpoint.split(' ')[1] || '').replace(/\{[^}]+\}/g, '');
           if (p && text.includes(p)) hit = true;
         }
-        if (c.type === 'param_renamed' || c.type === 'param_removed') {
-          if (new RegExp(`['"\\s{]${c.from}['"\\s:]`).test(text)) hit = true;
+        if (c.type === 'param_renamed' || c.type === 'param_removed' || c.type === 'param_required_changed' || c.type === 'param_type_changed') {
+          const pname = c.from || c.param; if (pname && new RegExp(`['"\\s{]${pname}['"\\s:]`).test(text)) hit = true;
         }
         if (c.type === 'response_field_renamed' || c.type === 'response_field_removed' || c.type === 'request_field_renamed' || c.type === 'request_field_removed' || c.type === 'response_field_type_changed' || c.type === 'request_field_type_changed') {
           const leaf = leafName(c.from || c.field);
@@ -698,6 +713,10 @@ function buildFixes(files, changes, opts = {}) {
         if (c.type === 'endpoint_removed') {
           const p = (c.endpoint.split(' ')[1] || '');
           if (p && text.includes(p)) manual.push({ line: i + 1, text: text.trim(), reason: c.detail });
+        }
+        if (c.type === 'param_required_changed' || c.type === 'param_type_changed') {
+          const pname = c.from || c.param;
+          if (pname && new RegExp(`['"\\s{]${pname}['"\\s:]`).test(text)) manual.push({ line: i + 1, text: text.trim(), reason: c.detail + (c.migration ? ' ' + c.migration : '') });
         }
       }
     });
