@@ -1,11 +1,18 @@
-# Patchline - self-maintaining API clients
+# Patchline
 
-An API provider ships a breaking change. Patchline notices, finds where your code
-uses the affected surface, drafts the fix, and prepares a reviewable pull request.
-Deterministic rules - no AI inference by default, no paid services.
+Compare API contracts, identify affected client calls and prepare a reviewable change when an upstream API breaks compatibility.
 
-Built for the YC Fall 2026 RFS idea "Self-Maintaining APIs"
-(a neutral third-party service tracking changes across vendors - "Dependabot for APIs").
+[Open Patchline](https://patchline.sivadheeraj5356.workers.dev/) · [First steps](#first-steps) · [Contributing](#contributing)
+
+## First steps
+
+### Explore the fixtures
+
+Start with [the sample contracts](fixtures/). Inspect changed methods, schemas and affected client code before accepting a patch.
+
+### Run the service
+
+Run `npm install`, `npm test` and `npm start`. The local service listens on port 8484. Keep repository write access disabled for fixture runs.
 
 ## What works today
 
@@ -82,3 +89,7 @@ ui/template.html   UI template; scripts/build-ui.mjs injects the current engine
 test/              60 tests across engine, OpenAPI, and server layers
 fixtures/          fictional billing API (demo) + Acme Payments OpenAPI 3.x pair
 ```
+
+## Contributing
+
+Include a minimal reproduction, expected behavior and the checks you ran. Use synthetic inputs and remove credentials from examples. For changes to the workflow above, show the result before and after the change.
